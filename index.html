@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Eventos Panamá — Registro de ventas (Pantalla 1)</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main class="app" role="main" aria-labelledby="main-title">
+    <header>
+      <div class="logo" aria-hidden>
+        <svg width="34" height="34" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <rect x="2" y="2" width="20" height="20" rx="6" fill="white" opacity="0.12"/>
+          <path d="M6 12h12M8 8h8M8 16h8" stroke="white" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.96"/>
+        </svg>
+      </div>
+      <div>
+        <h1 id="main-title">Eventos Panamá — Registro de ventas</h1>
+        <p class="lead">Pantalla 1 — Registrar ventas de boletos para el concierto en el Estadio Roberto Durán.</p>
+      </div>
+      <div style="margin-left:auto; display:flex; gap:8px; align-items:center">
+        <div class="badge">Concierto: Estadio Roberto Durán</div>
+        <div class="badge">Moneda: USD</div>
+      </div>
+    </header>
+
+    <!-- Formulario de registro -->
+    <section aria-label="Formulario de venta">
+      <form id="saleForm" novalidate>
+        <div class="field">
+          <label for="buyer">Nombre del cliente</label>
+          <input id="buyer" name="buyer" type="text" placeholder="Ej. María Pérez" required />
+        </div>
+
+        <div class="row">
+          <div class="field">
+            <label for="category">Categoría de boleto</label>
+            <select id="category" required>
+              <option value="">-- Seleccione categoría --</option>
+              <option value="vip">Puestos VIP — $50.00</option>
+              <option value="butacas">Puestos Butacas — $30.00</option>
+              <option value="general">Puestos Generales — $15.00</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label for="qty">Cantidad</label>
+            <input id="qty" type="number" min="1" value="1" required />
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:6px; align-items:center">
+          <button type="button" class="btn" id="addSaleBtn">Agregar venta</button>
+          <button type="button" id="resetBtn" class="btn ghost">Limpiar</button>
+        </div>
+
+        <div id="formMsg" class="error" style="display:none"></div>
+        <small class="hint" style="display:block; margin-top:10px">Use "Agregar venta" para añadir al listado.</small>
+      </form>
+    </section>
+
+    <!-- Panel derecho -->
+    <aside>
+      <div class="panel fade-in">
+        <h3>Ventas registradas</h3>
+        <div style="max-height:240px; overflow:auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th>Categoría</th>
+                <th>Cantidad</th>
+                <th>Subtotal (USD)</th>
+                <th>Acción</th> <!-- 🔥 NUEVA COLUMNA -->
+              </tr>
+            </thead>
+            <tbody id="salesList">
+              <tr>
+                <td colspan="5" style="color:var(--muted); padding:18px 8px; text-align:center">
+                  No hay ventas aún — registra la primera
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Totales -->
+        <div class="totals">
+          <div class="card">
+            <small>VIP — $50.00</small>
+            <div class="big" id="vipCount">0 boletos</div>
+            <div id="vipAmount">$0.00</div>
+          </div>
+          <div class="card">
+            <small>Butacas — $30.00</small>
+            <div class="big" id="butacasCount">0 boletos</div>
+            <div id="butacasAmount">$0.00</div>
+          </div>
+          <div class="card">
+            <small>Generales — $15.00</small>
+            <div class="big" id="generalCount">0 boletos</div>
+            <div id="generalAmount">$0.00</div>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; margin-top:12px">
+          <button id="exportBtn" class="btn ghost">Exportar CSV</button>
+          <button id="clearSales" class="btn ghost">Borrar todo</button>
+        </div>
+
+        <div style="margin-top:12px; display:flex; justify-content:space-between; align-items:center">
+          <div>
+            <small class="hint">Total ventas</small>
+            <div class="big" id="totalTickets">0 boletos</div>
+          </div>
+          <div style="text-align:right">
+            <small class="hint">Total recaudado</small>
+            <div class="big" id="totalAmount">$0.00</div>
+          </div>
+        </div>
+      </div>
+
+  </main>
+
+  <script>
+    const PRICES = { vip:50, butacas:30, general:15 };
+
+    // Estado: ventas
+    const sales = [];
+
+    // 🔥 Cargar ventas previas desde localStorage
+    const storedSales = JSON.parse(localStorage.getItem("ventas"));
+    if (storedSales && Array.isArray(storedSales)) {
+      sales.push(...storedSales);
+    }
+
+    // Elementos
+    const buyerInput = document.getElementById('buyer');
+    const categoryInput = document.getElementById('category');
+    const qtyInput = document.getElementById('qty');
+    const addSaleBtn = document.getElementById('addSaleBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const salesList = document.getElementById('salesList');
+    const formMsg = document.getElementById('formMsg');
+
+    const vipCountEl = document.getElementById('vipCount');
+    const butacasCountEl = document.getElementById('butacasCount');
+    const generalCountEl = document.getElementById('generalCount');
+    const vipAmountEl = document.getElementById('vipAmount');
+    const butacasAmountEl = document.getElementById('butacasAmount');
+    const generalAmountEl = document.getElementById('generalAmount');
+    const totalTicketsEl = document.getElementById('totalTickets');
+    const totalAmountEl = document.getElementById('totalAmount');
+
+    // Validación
+    function validateForm(buyer, category, qty){
+      if(!buyer || buyer.trim().length < 2) return 'Ingrese un nombre válido.';
+      if(!category) return 'Seleccione una categoría.';
+      if(!qty || qty < 1) return 'Cantidad inválida.';
+      return '';
+    }
+
+    // Añadir venta
+    function addSale(buyer, category, qty){
+      const subtotal = PRICES[category] * qty;
+      sales.push({
+        id: Date.now(),
+        buyer: buyer.trim(),
+        category,
+        qty,
+        subtotal
+      });
+
+      localStorage.setItem("ventas", JSON.stringify(sales));
+      renderSales();
+    }
+
+    // ❌ Eliminar venta
+    function deleteSale(id){
+      const index = sales.findIndex(v => v.id === id);
+      if(index !== -1){
+        sales.splice(index, 1);
+        localStorage.setItem("ventas", JSON.stringify(sales));
+        renderSales();
+      }
+    }
+
+    // Renderizar tabla
+    function renderSales(){
+      salesList.innerHTML = '';
+
+      if(sales.length === 0){
+        salesList.innerHTML =
+          `<tr><td colspan="5" style="color:var(--muted); text-align:center; padding:18px">
+            No hay ventas aún — registra la primera
+          </td></tr>`;
+      } else {
+        sales.forEach(s => {
+          const tr = document.createElement('tr');
+          tr.innerHTML = `
+            <td>${s.buyer}</td>
+            <td>${s.category}</td>
+            <td>${s.qty}</td>
+            <td>$${s.subtotal.toFixed(2)}</td>
+            <td>
+              <button onclick="deleteSale(${s.id})"
+                class="btn ghost" style="padding:4px 8px; color:#ff6b6b">🗑</button>
+            </td>
+          `;
+          salesList.appendChild(tr);
+        });
+      }
+
+      // Totales
+      const totals = { vip:0, butacas:0, general:0 };
+      const amounts = { vip:0, butacas:0, general:0 };
+
+      sales.forEach(s=>{
+        totals[s.category]+=s.qty;
+        amounts[s.category]+=s.subtotal;
+      });
+
+      vipCountEl.textContent = `${totals.vip} boletos`;
+      butacasCountEl.textContent = `${totals.butacas} boletos`;
+      generalCountEl.textContent = `${totals.general} boletos`;
+
+      vipAmountEl.textContent = `$${amounts.vip.toFixed(2)}`;
+      butacasAmountEl.textContent = `$${amounts.butacas.toFixed(2)}`;
+      generalAmountEl.textContent = `$${amounts.general.toFixed(2)}`;
+
+      totalTicketsEl.textContent = `${totals.vip + totals.butacas + totals.general} boletos`;
+      totalAmountEl.textContent = `$${(amounts.vip + amounts.butacas + amounts.general).toFixed(2)}`;
+    }
+
+    addSaleBtn.addEventListener('click',()=>{
+      formMsg.style.display='none';
+
+      const buyer = buyerInput.value;
+      const category = categoryInput.value;
+      const qty = Number(qtyInput.value);
+
+      const err = validateForm(buyer, category, qty);
+      if(err){
+        formMsg.textContent = err;
+        formMsg.style.display='block';
+        return;
+      }
+
+      addSale(buyer, category, qty);
+      buyerInput.value = '';
+      qtyInput.value = '1';
+    });
+
+    resetBtn.addEventListener('click',()=>{
+      saleForm.reset();
+      formMsg.style.display='none';
+    });
+
+    document.getElementById('clearSales').addEventListener('click',()=>{
+      if(!confirm("¿Desea borrar todas las ventas?")) return;
+      localStorage.removeItem("ventas");
+      sales.length = 0;
+      renderSales();
+    });
+
+    document.getElementById('exportBtn').addEventListener('click',()=>{
+      if(sales.length===0){ alert("No hay ventas."); return; }
+
+      const header = "id,cliente,categoria,cantidad,subtotal\n";
+      const rows = sales.map(s=>`${s.id},${s.buyer},${s.category},${s.qty},${s.subtotal}`).join("\n");
+      const blob = new Blob([header+rows],{type:"text/csv"});
+      const url = URL.createObjectURL(blob);
+
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "ventas.csv";
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    renderSales();
+  </script>
+</body>
+</html>
